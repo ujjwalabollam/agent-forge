@@ -33,6 +33,10 @@ npm run build
 npm run preview
 ```
 
+## Cloudflare Workers deployment
+
+Connect the repository using Workers Builds. Set the production branch to `main`, build command to `npm run build`, deploy command to `npx wrangler deploy`, and root directory to `/`. `wrangler.jsonc` configures Wrangler to publish the generated `dist/` directory as static assets.
+
 ## Privacy and data
 
 This version runs entirely in the browser. The current project is saved to local storage on the device and is not uploaded to AgentForge. Use **Export project** to create a JSON backup before changing browsers or clearing site data. Do not treat browser storage as a durable backup.
