@@ -120,9 +120,12 @@ function App() {
   })
   const [notice, setNotice] = useState('')
   const [copied, setCopied] = useState(false)
+  const [importMessage, setImportMessage] = useState('')
   const [pendingTemplateId, setPendingTemplateId] = useState<string | null>(null)
+  const [confirmStartBlank, setConfirmStartBlank] = useState(false)
   const importRef = useRef<HTMLInputElement>(null)
   const cancelTemplateRef = useRef<HTMLButtonElement>(null)
+  const cancelStartBlankRef = useRef<HTMLButtonElement>(null)
   const markdown = useMemo(() => makeMarkdown(project, formatId), [project, formatId])
   const selectedFormat = formats.find((item) => item.id === formatId) ?? formats[0]
 
@@ -130,9 +133,13 @@ function App() {
     if (!pendingTemplateId) return
 
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    cancelTemplateRef.current?.focus()
+    const cancelButton = pendingTemplateId ? cancelTemplateRef.current : cancelStartBlankRef.current
+    cancelButton?.focus()
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setPendingTemplateId(null)
+      if (event.key === 'Escape') {
+        setPendingTemplateId(null)
+        setConfirmStartBlank(false)
+      }
     }
 
     document.addEventListener('keydown', handleKeyDown)
@@ -140,7 +147,7 @@ function App() {
       document.removeEventListener('keydown', handleKeyDown)
       previouslyFocused?.focus()
     }
-  }, [pendingTemplateId])
+  }, [pendingTemplateId, confirmStartBlank])
 
   function updateProject(nextProject: Project) {
     setProject(nextProject)
@@ -164,6 +171,13 @@ function App() {
     setEditingRuleId(null)
     setFormData({ title: '', instruction: '', avoid: '', goodExample: '', antiExample: '' })
     setPendingTemplateId(null)
+  }
+
+  function startBlank() {
+    updateProject({ version: 1, title: 'Untitled instructions', templateId: '', rules: [] })
+    cancelEdit()
+    setPendingTemplateId(null)
+    setConfirmStartBlank(false)
   }
 
   function chooseTemplate(templateId: string) {
@@ -260,18 +274,38 @@ function App() {
   }
 
   async function importProject(file: File | undefined) {
-    if (!file) return
+    if (!file) {
+      setImportMessage('')
+      return
+    }
     try {
       if (file.size > 1_000_000) throw new Error('Project backups must be smaller than 1 MB.')
       const parsed: unknown = JSON.parse(await file.text())
-      if (!isProject(parsed)) throw new Error('This file is not a valid AgentForge project.')
+      if (!isProject(parsed)) {
+        throw new Error('Choose an AgentForge project backup (.json) made with “Export project”. Instruction .md files cannot be imported here.')
+      }
       updateProject(parsed)
       cancelEdit()
-      setNotice('Project imported')
+      setImportMessage(`Imported “${file.name}”`)
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not read that project file.')
+      setImportMessage(error instanceof Error ? error.message : 'Could not read that project file.')
     } finally {
       if (importRef.current) importRef.current.value = ''
+    }
+  }
+
+  function openProjectPicker() {
+    const input = importRef.current
+    if (!input) {
+      setImportMessage('Could not open the file picker. Please refresh and try again.')
+      return
+    }
+
+    setImportMessage('')
+    if (typeof input.showPicker === 'function') {
+      input.showPicker()
+    } else {
+      input.click()
     }
   }
 
@@ -465,15 +499,18 @@ function App() {
               <p><strong>Your work stays on this device.</strong> No account, no uploads. Export a project backup to move it to another browser.</p>
             </div>
             <div className="project-tools">
-              <button type="button" onClick={() => importRef.current?.click()}>Import project backup</button>
+              <button type="button" onClick={openProjectPicker}>Restore project from backup</button>
               <input ref={importRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => void importProject(event.target.files?.[0])} />
               <button type="button" className="reset-button" onClick={() => {
-                if (window.confirm('Clear this project and start with a blank file?')) {
-                  updateProject({ version: 1, title: 'Untitled instructions', templateId: '', rules: [] })
-                  cancelEdit()
+                if (hasProjectEdits(project)) {
+                  setConfirmStartBlank(true)
+                } else {
+                  startBlank()
                 }
               }}>Start blank</button>
             </div>
+            <p className="import-help">Restore or move a project using its <code>.json</code> backup from “Export project”. Instruction <code>.md</code> files are for your AI tool and can’t be imported here.</p>
+            {importMessage && <p aria-live="polite" className={`import-message ${importMessage.startsWith('Imported ') ? 'import-success' : 'import-error'}`}>{importMessage}</p>}
           </aside>
         </section>
       </main>
@@ -500,6 +537,29 @@ function App() {
             <div className="dialog-actions">
               <button className="button button-quiet" onClick={() => setPendingTemplateId(null)} ref={cancelTemplateRef} type="button">Keep editing</button>
               <button className="button button-primary" onClick={() => applyTemplate(pendingTemplateId)} type="button">Replace guide</button>
+            </div>
+          </section>
+        </div>
+      )}
+      {confirmStartBlank && (
+        <div className="dialog-backdrop" onClick={() => setConfirmStartBlank(false)}>
+          <section
+            aria-labelledby="start-blank-title"
+            aria-describedby="start-blank-description"
+            aria-modal="true"
+            className="confirm-dialog"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+          >
+            <span className="dialog-icon" aria-hidden="true">↻</span>
+            <p className="step-label">START A NEW PROJECT</p>
+            <h2 id="start-blank-title">Clear this project?</h2>
+            <p id="start-blank-description">
+              Your current project has changes. Starting blank will remove its rules and project name from this browser. Export a project backup first if you want to keep them.
+            </p>
+            <div className="dialog-actions">
+              <button className="button button-quiet" onClick={() => setConfirmStartBlank(false)} ref={cancelStartBlankRef} type="button">Keep editing</button>
+              <button className="button button-primary" onClick={startBlank} type="button">Start blank</button>
             </div>
           </section>
         </div>
