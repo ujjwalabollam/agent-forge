@@ -164,6 +164,85 @@
   line-height: 1.7;
 }
 
+.seo-guide {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  gap: clamp(30px, 7vw, 88px);
+  margin-top: 76px;
+  padding: 38px clamp(22px, 5vw, 54px);
+  border: 1px solid #e8e6df;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .56);
+}
+
+.seo-guide-intro h2 {
+  margin: 9px 0 12px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(23px, 3vw, 30px);
+  font-weight: 500;
+  letter-spacing: -.7px;
+  line-height: 1.2;
+}
+
+.seo-guide-intro > p {
+  margin: 0;
+  color: #73766d;
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.seo-faq h3 {
+  margin: 0 0 8px;
+  color: #4a4e43;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.seo-faq details {
+  border-top: 1px solid #eae9e2;
+}
+
+.seo-faq summary {
+  position: relative;
+  padding: 12px 24px 12px 0;
+  color: #42473d;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.5;
+  cursor: pointer;
+  list-style: none;
+}
+
+.seo-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.seo-faq summary::after {
+  position: absolute;
+  top: 10px;
+  right: 2px;
+  color: #82934e;
+  content: '+';
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.seo-faq details[open] summary::after {
+  content: '−';
+}
+
+.seo-faq details > p {
+  margin: -2px 0 12px;
+  color: #73766d;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.seo-faq code {
+  color: #59653d;
+  font-size: .95em;
+}
+
 .section-heading,
 .builder-heading {
   display: flex;
@@ -885,6 +964,13 @@
 
   .section-heading {
     align-items: flex-start;
+  }
+
+  .seo-guide {
+    grid-template-columns: 1fr;
+    gap: 25px;
+    margin-top: 48px;
+    padding: 24px 18px;
   }
 
   .section-heading > p {

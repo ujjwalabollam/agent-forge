@@ -326,8 +326,8 @@ function App() {
       <main className="workspace">
         <section className="intro">
           <div className="eyebrow"><span className="eyebrow-line" />YOUR AGENT, YOUR RULES</div>
-          <h1>Give your AI a better <span>first draft.</span></h1>
-          <p>Shape clear instructions for the AI tools you use. Start with a guide, make it yours, and export it in the format you need.</p>
+          <h1>Create better AI instructions, <span>without starting from scratch.</span></h1>
+          <p>Build reusable instructions for coding, business, sales, research, and more. Start with an editable guide, make it yours, and export it for the AI tools you use.</p>
         </section>
 
         <section className="template-section" aria-labelledby="template-heading">
@@ -512,6 +512,37 @@ function App() {
             <p className="import-help">Restore or move a project using its <code>.json</code> backup from “Export project”. Instruction <code>.md</code> files are for your AI tool and can’t be imported here.</p>
             {importMessage && <p aria-live="polite" className={`import-message ${importMessage.startsWith('Imported ') ? 'import-success' : 'import-error'}`}>{importMessage}</p>}
           </aside>
+        </section>
+
+        <section className="seo-guide" aria-labelledby="guide-heading">
+          <div className="seo-guide-intro">
+            <span className="step-label">A SIMPLE WAY TO GET STARTED</span>
+            <h2 id="guide-heading">What is an AI instruction generator?</h2>
+            <p>
+              An AI instruction generator helps you write the guidance you want an AI assistant to follow.
+              AgentForge gives you editable starter examples, lets you add your own rules, and creates a
+              Markdown file you can copy or use with a supported coding assistant.
+            </p>
+          </div>
+          <div className="seo-faq">
+            <h3>Common questions</h3>
+            <details>
+              <summary>How do I write useful instructions for an AI assistant?</summary>
+              <p>Describe the task, your preferences, and any important limits in plain language. Keep each rule specific, add examples when they clarify what you mean, and review the exported file in its destination tool.</p>
+            </details>
+            <details>
+              <summary>Which AI tools can I use the exported instructions with?</summary>
+              <p>AgentForge provides a repository instruction file for GitHub Copilot in VS Code and a project-level <code>GEMINI.md</code> for Gemini CLI. For ChatGPT Projects and Gemini Gems, copy the generated text into the product’s instruction field. Portable Markdown can be adapted for other tools.</p>
+            </details>
+            <details>
+              <summary>Are my instructions uploaded or saved to an account?</summary>
+              <p>No account is required. Your current project is saved in this browser’s local storage; it is not uploaded to AgentForge. Export a JSON project backup to move it to another browser or device.</p>
+            </details>
+            <details>
+              <summary>Does an instruction file guarantee that an AI will follow every rule?</summary>
+              <p>No. Instruction support and behavior vary between AI products and models. Review the destination tool’s guidance and test your instructions with the tasks you care about.</p>
+            </details>
+          </div>
         </section>
       </main>
       <footer className="footer">
