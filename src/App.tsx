@@ -1,247 +1,509 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
 import './App.css'
-import type { Rule } from './Rule';
+import type { Rule } from './Rule'
+import { formats } from './formats'
+import { templates } from './templates'
+
+type Project = {
+  version: 1
+  title: string
+  templateId: string
+  rules: Rule[]
+}
+
+const STORAGE_KEY = 'agentforge.project.v1'
+function createId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+const initialProject: Project = {
+  version: 1,
+  title: templates[0].projectTitle,
+  templateId: 'developer',
+  rules: templates[0].rules.map((rule) => ({ ...rule, id: createId() })),
+}
+
+function hasProjectEdits(project: Project): boolean {
+  const template = templates.find((item) => item.id === project.templateId)
+  if (!template) return project.rules.length > 0 || project.title !== 'Untitled instructions'
+  if (project.title !== template.projectTitle || project.rules.length !== template.rules.length) return true
+
+  return project.rules.some((rule, index) => {
+    const starterRule = template.rules[index]
+    return rule.title !== starterRule.title
+      || rule.instruction !== starterRule.instruction
+      || rule.avoid !== starterRule.avoid
+      || rule.goodExample !== starterRule.goodExample
+      || rule.antiExample !== starterRule.antiExample
+  })
+}
+
+function isRule(value: unknown): value is Rule {
+  if (!value || typeof value !== 'object') return false
+  const rule = value as Record<string, unknown>
+  return ['id', 'title', 'instruction', 'avoid', 'goodExample', 'antiExample']
+    .every((key) => typeof rule[key] === 'string')
+}
+
+function isProject(value: unknown): value is Project {
+  if (!value || typeof value !== 'object') return false
+  const project = value as Record<string, unknown>
+  return project.version === 1
+    && typeof project.title === 'string'
+    && typeof project.templateId === 'string'
+    && Array.isArray(project.rules)
+    && project.rules.every(isRule)
+}
+
+function loadProject(): Project {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY)
+    if (stored) {
+      const parsed: unknown = JSON.parse(stored)
+      if (isProject(parsed)) return parsed
+    }
+  } catch {
+    // Storage can be unavailable in private browsing; the app still works in memory.
+  }
+  return initialProject
+}
+
+function makeMarkdown(project: Project, formatId: string): string {
+  const format = formats.find((item) => item.id === formatId) ?? formats[0]
+  const rules = project.rules.map((rule) => {
+    const sections = [
+      `## ${rule.title}`,
+      rule.instruction.trim() && `Do: ${rule.instruction.trim()}`,
+      rule.avoid.trim() && `Avoid: ${rule.avoid.trim()}`,
+      rule.goodExample.trim() && `Good example: ${rule.goodExample.trim()}`,
+      rule.antiExample.trim() && `Avoid an example like: ${rule.antiExample.trim()}`,
+    ].filter(Boolean)
+    return sections.join('\n\n')
+  })
+
+  return [
+    `# ${project.title.trim() || 'Agent instructions'}`,
+    '',
+    format.preamble,
+    '',
+    '## How to work',
+    'Follow these instructions when helping me. If an instruction conflicts with a higher-priority system or safety rule, follow the higher-priority rule.',
+    '',
+    ...rules.flatMap((rule) => [rule, '']),
+  ].join('\n').trim() + '\n'
+}
+
+function getDownloadFilename(project: Project, formatId: string): string {
+  const format = formats.find((item) => item.id === formatId) ?? formats[0]
+  if (formatId === 'copilot' || formatId === 'gemini-cli') return format.filename
+
+  const projectSlug = project.title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'agent-instructions'
+  return `${projectSlug}-${format.id}.md`
+}
+
 function App() {
-  const [formData, setFormData] = useState({
-    title: '', doNot: '', pattern: '', antiPattern: ''
-  });
-  const [rules, setRules] = useState<Rule[]>([]);
-  const [copied, setCopied] = useState(false);
-  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const [pendingDeleteRuleId, setPendingDeleteRuleId] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState("");
-  const markdown = generateMarkdown(rules);
-
-  function SaveRule(e:any){
-    e.preventDefault();
-    const rule = {
-      id: editingRuleId !== null ? editingRuleId : (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`),
-      title: formData.title,
-      doNot: formData.doNot,
-      pattern: formData.pattern,
-      antiPattern: formData.antiPattern
-    };
-    if(editingRuleId !== null){
-      setRules(prev => (
-        prev.map(r => r.id === editingRuleId ? {...r, ...rule} : r))
-      )
-      setEditingRuleId(null);
-    } else {    
-      setRules([...rules, rule]);
-    }
-    setFormData({ title: '', doNot: '', pattern: '', antiPattern: '' });
-  }
-
-  function generateMarkdown(rules: Rule[]): string {
-    return rules.map((rule, index) => 
-      `## Rule ${index+1}: ${rule.title}
-**DO NOT** ${rule.doNot}
-
-**Correct:**
-\`\`\`
-${rule.pattern}
-\`\`\`
-
-**Anti-pattern:**
-\`\`\`
-${rule.antiPattern}
-\`\`\`
-
----`
-    ).join('\n\n');
-  }
-
-  async function copyToClipboard(text: string){
-    try{
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setErrorMsg("Copy failed, try after few seconds");
-      setTimeout(() => setErrorMsg(""), 2000);
-    }
-  }
-
-  function editRule(id:string){
-    const rule = rules.find(rule => rule.id === id);
-    if (rule) {
-      setFormData({
-        title: rule.title,
-        doNot: rule.doNot,
-        pattern: rule.pattern,
-        antiPattern: rule.antiPattern
-      });
-      setEditingRuleId(rule.id);
-    }
-  }
-
-  function discardEdit(){
-    setFormData({ title: '', doNot: '', pattern: '', antiPattern: '' });
-    setEditingRuleId(null);
-  }
-
-  function toggleMenu(id: string){
-    setOpenMenuId(prev => (prev === id ? null : id));
-  }
-
-  function closeMenu(){
-    setOpenMenuId(null);
-  }
-
-  function opendeletePopup(id: string){
-    setPendingDeleteRuleId(id);
-  }
-  function deleteRule(id: string){
-    if(!id) return;
-    setRules(prev => prev.filter(rule => rule.id !== id));
-  }
+  const [project, setProject] = useState<Project>(loadProject)
+  const [formatId, setFormatId] = useState(formats[0].id)
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
+  const [formData, setFormData] = useState<Omit<Rule, 'id'>>({
+    title: '',
+    instruction: '',
+    avoid: '',
+    goodExample: '',
+    antiExample: '',
+  })
+  const [notice, setNotice] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [pendingTemplateId, setPendingTemplateId] = useState<string | null>(null)
+  const importRef = useRef<HTMLInputElement>(null)
+  const cancelTemplateRef = useRef<HTMLButtonElement>(null)
+  const markdown = useMemo(() => makeMarkdown(project, formatId), [project, formatId])
+  const selectedFormat = formats.find((item) => item.id === formatId) ?? formats[0]
 
   useEffect(() => {
-    function handleClickOutside() {
-      setOpenMenuId(null);
-    }
-    function handleKeyDown(e: KeyboardEvent) {
-      if(e.key === 'Escape'){
-        setOpenMenuId(null);
-        setPendingDeleteRuleId(null);
-      }
-    }
-    document.addEventListener('click', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
+    if (!pendingTemplateId) return
 
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    cancelTemplateRef.current?.focus()
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setPendingTemplateId(null)
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
     return () => {
-      document.removeEventListener('click', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown)
+      previouslyFocused?.focus()
     }
-  }, []);
+  }, [pendingTemplateId])
 
-  function downloadMarkdown(){
-    if(!markdown.trim()) return;
-    const blob = new Blob([markdown], {type: 'text/markdown;charset=utf-8'});
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href= url;
-    link.download = 'agent.md';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+  function updateProject(nextProject: Project) {
+    setProject(nextProject)
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextProject))
+      setNotice('Saved on this device')
+    } catch {
+      setNotice('Autosave unavailable — export a backup to keep your work')
+    }
   }
 
+  function applyTemplate(templateId: string) {
+    const template = templates.find((item) => item.id === templateId)
+    if (!template) return
+    updateProject({
+      ...project,
+      templateId,
+      title: template.projectTitle,
+      rules: template.rules.map((rule) => ({ ...rule, id: createId() })),
+    })
+    setEditingRuleId(null)
+    setFormData({ title: '', instruction: '', avoid: '', goodExample: '', antiExample: '' })
+    setPendingTemplateId(null)
+  }
+
+  function chooseTemplate(templateId: string) {
+    if (templateId === project.templateId && !hasProjectEdits(project)) return
+    if (hasProjectEdits(project)) {
+      setPendingTemplateId(templateId)
+      return
+    }
+    applyTemplate(templateId)
+  }
+
+  function submitRule(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const title = formData.title.trim()
+    const instruction = formData.instruction.trim()
+    if (!title || !instruction) {
+      setNotice('Add a rule name and instruction before saving')
+      return
+    }
+
+    if (editingRuleId) {
+      updateProject({
+        ...project,
+        rules: project.rules.map((rule) => rule.id === editingRuleId
+          ? { ...formData, id: editingRuleId, title, instruction }
+          : rule),
+      })
+    } else {
+      updateProject({
+        ...project,
+        rules: [...project.rules, { ...formData, id: createId(), title, instruction }],
+      })
+    }
+    cancelEdit()
+  }
+
+  function editRule(rule: Rule) {
+    setFormData({
+      title: rule.title,
+      instruction: rule.instruction,
+      avoid: rule.avoid,
+      goodExample: rule.goodExample,
+      antiExample: rule.antiExample,
+    })
+    setEditingRuleId(rule.id)
+  }
+
+  function cancelEdit() {
+    setEditingRuleId(null)
+    setFormData({ title: '', instruction: '', avoid: '', goodExample: '', antiExample: '' })
+  }
+
+  function deleteRule(id: string) {
+    updateProject({ ...project, rules: project.rules.filter((rule) => rule.id !== id) })
+    if (editingRuleId === id) cancelEdit()
+  }
+
+  function moveRule(index: number, offset: number) {
+    const target = index + offset
+    if (target < 0 || target >= project.rules.length) return
+    const rules = [...project.rules]
+    ;[rules[index], rules[target]] = [rules[target], rules[index]]
+    updateProject({ ...project, rules })
+  }
+
+  async function copyMarkdown() {
+    try {
+      await navigator.clipboard.writeText(markdown)
+      setCopied(true)
+      setNotice('Instructions copied to clipboard')
+      window.setTimeout(() => setCopied(false), 1800)
+    } catch {
+      setNotice('Could not access the clipboard. Select and copy the preview instead.')
+    }
+  }
+
+  function downloadFile(name: string, content: string, type: string) {
+    const url = URL.createObjectURL(new Blob([content], { type }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  function exportMarkdown() {
+    downloadFile(getDownloadFilename(project, formatId), markdown, 'text/markdown;charset=utf-8')
+  }
+
+  function exportProject() {
+    downloadFile('agentforge-project.json', JSON.stringify(project, null, 2), 'application/json')
+  }
+
+  async function importProject(file: File | undefined) {
+    if (!file) return
+    try {
+      if (file.size > 1_000_000) throw new Error('Project backups must be smaller than 1 MB.')
+      const parsed: unknown = JSON.parse(await file.text())
+      if (!isProject(parsed)) throw new Error('This file is not a valid AgentForge project.')
+      updateProject(parsed)
+      cancelEdit()
+      setNotice('Project imported')
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not read that project file.')
+    } finally {
+      if (importRef.current) importRef.current.value = ''
+    }
+  }
 
   return (
-    <div className='h-screen w-full flex flex-col bg-black text-white'>
-        <nav className="flex justify-between items-center p-4">
-          <h1 className="text-xl font-bold">AgentForge</h1>
-          <button onClick={downloadMarkdown} disabled={!rules.length} className="bg-amber-600 text-white py-1 px-4 rounded cursor-pointer hover:bg-amber-700">
-            Export
-          </button>
-        </nav>
-          <div className='p-4 mx-auto flex flex-col items-center'>
-            <h4 className='text-lg'>Build AI coding agent instructions visually</h4>
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand" aria-label="AgentForge">
+          <span className="brand-mark">A</span>
+          <span>agentforge<span className="brand-period">.</span></span>
+        </div>
+        <div className="topbar-right">
+          <span className="save-status"><span className="status-dot" />{notice || 'Autosaves on this device'}</span>
+          <button className="button button-quiet" type="button" onClick={exportProject}>Export project</button>
+          <button className="button button-primary top-export" type="button" onClick={exportMarkdown}>Download instructions</button>
+        </div>
+      </header>
+
+      <main className="workspace">
+        <section className="intro">
+          <div className="eyebrow"><span className="eyebrow-line" />YOUR AGENT, YOUR RULES</div>
+          <h1>Give your AI a better <span>first draft.</span></h1>
+          <p>Shape clear instructions for the AI tools you use. Start with a guide, make it yours, and export it in the format you need.</p>
+        </section>
+
+        <section className="template-section" aria-labelledby="template-heading">
+          <div className="section-heading">
+            <div>
+              <span className="step-label">01 / START WITH A GUIDE</span>
+              <h2 id="template-heading">Pick a starting point</h2>
+            </div>
+            <p>Starter rules are examples. Edit or remove anything you don’t need.</p>
           </div>
-          <div className='flex flex-1 m-6'>
-            <aside className='w-1/3 bg-gray-900 p-6 rounded'>
+          <div className="template-grid">
+            {templates.map((template) => (
+              <button
+                className={`template-card ${project.templateId === template.id ? 'is-selected' : ''}`}
+                key={template.id}
+                type="button"
+                onClick={() => chooseTemplate(template.id)}
+                aria-pressed={project.templateId === template.id}
+              >
+                <span className={`template-icon ${template.color}`} aria-hidden="true">{template.icon}</span>
+                <span className="template-copy">
+                  <strong>{template.name}</strong>
+                  <span>{template.description}</span>
+                </span>
+                <span className="template-arrow" aria-hidden="true">↗</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <div className="builder-heading">
+          <div>
+            <span className="step-label">02 / MAKE IT YOURS</span>
+            <h2>Build your instruction file</h2>
+          </div>
+          <label className="project-name">
+            <span>PROJECT NAME · USED IN TITLE & DOWNLOAD</span>
+            <input
+              aria-label="Project name"
+              value={project.title}
+              maxLength={80}
+              onChange={(event) => updateProject({ ...project, title: event.target.value })}
+            />
+          </label>
+        </div>
+
+        <section className="builder-layout">
+          <div className="editor-column">
+            <form className="rule-form panel" onSubmit={submitRule}>
+              <div className="panel-title">
                 <div>
-                    <form onSubmit={(e) => SaveRule(e)}>
-                      <div>
-                        <label>Rule Title</label>
-                        <input type='text' value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})}/>
-                      </div>
-                       <div>
-                        <label>Do Not Pattern</label>
-                        <input type='text' value={formData.doNot} onChange={(e) => setFormData({...formData, doNot: e.target.value})}/>
-                      </div>
-                       <div>
-                        <label>Correct Pattern</label>
-                        <textarea value={formData.pattern} onChange={(e) => setFormData({...formData, pattern: e.target.value})}></textarea>
-                      </div>
-                       <div>
-                        <label>Anti Pattern</label>
-                        <textarea value={formData.antiPattern} onChange={(e) => setFormData({...formData, antiPattern: e.target.value})}></textarea>
-                      </div>
-                      <button type='submit' className="w-full bg-amber-600 text-white py-1 px-4 rounded cursor-pointer hover:bg-amber-700 mt-4">{editingRuleId ? 'Update Rule' : 'Save Rule'}</button>
-                      {editingRuleId ? <button type="button" onClick={() => {discardEdit()}} className="w-full bg-amber-600 text-white py-1 px-4 rounded cursor-pointer hover:bg-amber-700 mt-4">Discard changes</button> : ''}
-                    </form>
-                  </div>
-            </aside>
-            <main className='flex-1 p-3 bg-gray-200 text-black'>
-              <div className='flex justify-between my-3'>
-                <h4 className='text-lg'>Live Markdown</h4>
+                  <span className="step-label">{editingRuleId ? 'EDIT RULE' : 'ADD A RULE'}</span>
+                  <h3>{editingRuleId ? 'Refine this instruction' : 'What should your AI know?'}</h3>
+                </div>
+                <span className="form-spark" aria-hidden="true">✳</span>
+              </div>
+
+              <label className="field">
+                <span>Rule name <i>required</i></span>
+                <input
+                  required
+                  maxLength={100}
+                  placeholder="e.g. Keep it practical"
+                  value={formData.title}
+                  onChange={(event) => setFormData({ ...formData, title: event.target.value })}
+                />
+              </label>
+              <label className="field">
+                <span>What should it do? <i>required</i></span>
+                <textarea
+                  required
+                  rows={3}
+                  maxLength={1200}
+                  placeholder="Describe the behavior you want..."
+                  value={formData.instruction}
+                  onChange={(event) => setFormData({ ...formData, instruction: event.target.value })}
+                />
+              </label>
+              <details className="more-fields">
+                <summary>{formData.avoid || formData.goodExample || formData.antiExample ? 'Hide examples and guardrails' : 'Add an example or a guardrail'}</summary>
+                <label className="field">
+                  <span>What should it avoid?</span>
+                  <textarea rows={2} maxLength={1000} placeholder="A behavior you don't want..." value={formData.avoid} onChange={(event) => setFormData({ ...formData, avoid: event.target.value })} />
+                </label>
+                <label className="field">
+                  <span>Good example <small>(optional)</small></span>
+                  <textarea rows={2} maxLength={1000} placeholder="Show a short example of the right approach..." value={formData.goodExample} onChange={(event) => setFormData({ ...formData, goodExample: event.target.value })} />
+                </label>
+                <label className="field">
+                  <span>Example to avoid <small>(optional)</small></span>
+                  <textarea rows={2} maxLength={1000} placeholder="Show a short example of what not to do..." value={formData.antiExample} onChange={(event) => setFormData({ ...formData, antiExample: event.target.value })} />
+                </label>
+              </details>
+              <div className="form-actions">
+                {editingRuleId && <button className="button button-quiet" type="button" onClick={cancelEdit}>Cancel</button>}
+                <button className="button button-primary" type="submit">{editingRuleId ? 'Save changes' : 'Add this rule'} <span aria-hidden="true">→</span></button>
+              </div>
+            </form>
+
+            <section className="rule-list panel" aria-labelledby="rules-heading">
+              <div className="list-heading">
                 <div>
-                  <button className="bg-amber-600 text-white py-1 px-4 rounded cursor-pointer hover:bg-amber-700" onClick={() => copyToClipboard(markdown)}>{copied ? 'Copied' : 'Copy'}</button>
-                  {errorMsg ? <div className='text-red-600 text-sm text-center'>{errorMsg}</div> : ''}
+                  <span className="step-label">YOUR INSTRUCTIONS</span>
+                  <h3 id="rules-heading">Rules <span className="count-pill">{project.rules.length}</span></h3>
+                </div>
+                <span className="list-hint">Drag-free, easy to reorder</span>
+              </div>
+              {project.rules.length === 0 ? (
+                <div className="empty-state">
+                  <span aria-hidden="true">✳</span>
+                  <strong>Your first rule starts here</strong>
+                  <p>Add a rule above, or choose a starter guide.</p>
+                </div>
+              ) : (
+                <ol className="rules">
+                  {project.rules.map((rule, index) => (
+                    <li className={`rule-item ${editingRuleId === rule.id ? 'rule-editing' : ''}`} key={rule.id}>
+                      <span className="rule-number">{String(index + 1).padStart(2, '0')}</span>
+                      <div className="rule-summary">
+                        <strong>{rule.title}</strong>
+                        <p>{rule.instruction}</p>
+                      </div>
+                      <div className="rule-actions">
+                        <button type="button" aria-label={`Move ${rule.title} up`} disabled={index === 0} onClick={() => moveRule(index, -1)}>↑</button>
+                        <button type="button" aria-label={`Move ${rule.title} down`} disabled={index === project.rules.length - 1} onClick={() => moveRule(index, 1)}>↓</button>
+                        <button type="button" aria-label={`Edit ${rule.title}`} onClick={() => editRule(rule)}>Edit</button>
+                        <button type="button" aria-label={`Delete ${rule.title}`} onClick={() => deleteRule(rule.id)}>×</button>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </div>
+
+          <aside className="preview-column">
+            <section className="format-panel panel">
+              <div className="preview-top">
+                <div>
+                  <span className="step-label">03 / CHOOSE YOUR DESTINATION</span>
+                  <h3>Where will you use it?</h3>
                 </div>
               </div>
-              <div className='rules'>
-                {rules.map((rule, index) => 
-                  <div className='bg-gray-100 p-4 m-4 main relative' key={rule.id}>
-                    {/* <button className='edit bg-amber-600 text-white px-2 py-1 rounded' onClick={() => editRule(rule.id)}>Edit</button> */}
-                    <button type="button"
-                      onClick={(e) => { e.stopPropagation(); toggleMenu(rule.id); }}
-                      className="actions rounded hover:bg-gray-300"
-                      aria-label="Open actions">⋮</button>
-                      {openMenuId === rule.id && (
-                        <div className="absolute right-0 mt-2 w-32 bg-white border rounded shadow z-10" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={() => { editRule(rule.id); closeMenu(); }}
-                            className="block w-full text-left px-3 py-2 hover:bg-gray-100"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => { opendeletePopup(rule.id); closeMenu(); }}
-                            className="block w-full text-left px-3 py-2 hover:bg-gray-100 text-red-600"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      )}
-                    <pre>
-                    {
-`## Rule ${index+1}: ${rule.title}
+              <label className="field format-select">
+                <span>OUTPUT FORMAT</span>
+                <select value={formatId} onChange={(event) => setFormatId(event.target.value)}>
+                  {formats.map((format) => <option value={format.id} key={format.id}>{format.name}</option>)}
+                </select>
+              </label>
+              <p className="format-help">{selectedFormat.help}</p>
+              <div className="filename"><span className="file-icon">MD</span><code>{getDownloadFilename(project, formatId)}</code></div>
+              {(formatId === 'copilot' || formatId === 'gemini-cli') && <p className="format-path">Save to <code>{selectedFormat.path}</code></p>}
+            </section>
 
-**DO NOT** ${rule.doNot}
-
-**Correct:**
-\`\`\`
-${rule.pattern}
-\`\`\`
-
-**Anti-pattern:**
-\`\`\`
-${rule.antiPattern}
-\`\`\`
-
----
-                    `}
-                    </pre>
-                  </div>
-                )}
+            <section className="preview-panel panel">
+              <div className="preview-toolbar">
+                <div><span className="live-dot" />LIVE PREVIEW</div>
+                <button className="copy-button" type="button" onClick={copyMarkdown}>{copied ? 'Copied ✓' : 'Copy text'}</button>
               </div>
-            </main>
-          </div>
-          {pendingDeleteRuleId && (() => {
-            const ruleToDelete = rules.find(r => r.id === pendingDeleteRuleId);
-            return (
-              <div>
-                <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setPendingDeleteRuleId(null)}></div>
-                <div className='overlay'>
-                  <div className='bg-white text-black p-4'>
-                    <div className='text-xs text-gray-800'>This cannot be undone</div>
-                    <div>Do you want to delete rule <b>{ruleToDelete?.title}</b>?</div>
-                    <div className='flex gap-3 justify-center'>
-                      <button className="bg-amber-600 text-white py-1 px-4 rounded cursor-pointer hover:bg-amber-700 mt-4" onClick={() => { deleteRule(pendingDeleteRuleId); setPendingDeleteRuleId(null); }}>Delete</button>
-                      <button type="button" className="bg-black text-white py-1 px-4 rounded cursor-pointer hover:bg-gray-700 mt-4" onClick={() => setPendingDeleteRuleId(null)}>Cancel</button>
-                    </div>
-                  </div>
-                </div>
+              <pre className="markdown-preview">{markdown || 'Your instruction preview will appear here.'}</pre>
+              <div className="preview-footer">
+                <span>{project.rules.length} {project.rules.length === 1 ? 'rule' : 'rules'} · Markdown</span>
+                <button className="button button-primary button-wide" type="button" onClick={exportMarkdown}>Download file <span aria-hidden="true">↓</span></button>
               </div>
-            );
-          })()}
+            </section>
+
+            <div className="privacy-note">
+              <span aria-hidden="true">◈</span>
+              <p><strong>Your work stays on this device.</strong> No account, no uploads. Export a project backup to move it to another browser.</p>
+            </div>
+            <div className="project-tools">
+              <button type="button" onClick={() => importRef.current?.click()}>Import project backup</button>
+              <input ref={importRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => void importProject(event.target.files?.[0])} />
+              <button type="button" className="reset-button" onClick={() => {
+                if (window.confirm('Clear this project and start with a blank file?')) {
+                  updateProject({ version: 1, title: 'Untitled instructions', templateId: '', rules: [] })
+                  cancelEdit()
+                }
+              }}>Start blank</button>
+            </div>
+          </aside>
+        </section>
+      </main>
+      <footer className="footer">
+        <span>AGENTFORGE <span className="brand-period">·</span> A calmer way to write agent instructions</span>
+        <span>Instructions are suggestions for your AI tool, not a guarantee of its behavior.</span>
+      </footer>
+      {pendingTemplateId && (
+        <div className="dialog-backdrop" onClick={() => setPendingTemplateId(null)}>
+          <section
+            aria-labelledby="replace-template-title"
+            aria-describedby="replace-template-description"
+            aria-modal="true"
+            className="confirm-dialog"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+          >
+            <span className="dialog-icon" aria-hidden="true">↻</span>
+            <p className="step-label">CHANGE STARTER GUIDE</p>
+            <h2 id="replace-template-title">Replace your current rules?</h2>
+            <p id="replace-template-description">
+              You’ve edited this project. Choosing a new guide will replace its rules and project name. You can export a backup first if you want to keep them.
+            </p>
+            <div className="dialog-actions">
+              <button className="button button-quiet" onClick={() => setPendingTemplateId(null)} ref={cancelTemplateRef} type="button">Keep editing</button>
+              <button className="button button-primary" onClick={() => applyTemplate(pendingTemplateId)} type="button">Replace guide</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   )
 }

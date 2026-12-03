@@ -1,7 +1,8 @@
 export type Rule = {
-    id: string;
-    title: string;
-    doNot: string;
-    pattern: string;
-    antiPattern: string;
+  id: string
+  title: string
+  instruction: string
+  avoid: string
+  goodExample: string
+  antiExample: string
 }

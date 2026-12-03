@@ -1,78 +1,46 @@
-# React + TypeScript + Vite
+# AgentForge
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+AgentForge helps you write and export reusable instructions for AI assistants. Choose a starter pack, tailor its rules, preview the result, and download a Markdown file for your chosen tool.
 
-Currently, two official plugins are available:
+## What it does
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Starter packs for software developers, founders, sales/customer success, project managers, research, and customer support.
+- Add, edit, delete, and reorder instruction rules.
+- Autosaves the current project in the browser's local storage.
+- Imports and exports a portable JSON project backup.
+- Copies or downloads a live Markdown preview for:
+  - Portable Markdown
+  - GitHub Copilot in VS Code (`.github/copilot-instructions.md`)
+  - ChatGPT Project or custom GPT instructions (paste-ready text)
+  - Gemini Gem instructions (paste-ready text)
+  - Gemini CLI (`GEMINI.md`)
+- Responsive layout with no account or server required.
 
-## React Compiler
+## Local development
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+Requirements: Node.js 20.19+ or 22.12+.
 
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+npm ci
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Run the production checks:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+npm run lint
+npm run build
+npm run preview
 ```
+
+## Privacy and data
+
+This version runs entirely in the browser. The current project is saved to local storage on the device and is not uploaded to AgentForge. Use **Export project** to create a JSON backup before changing browsers or clearing site data. Do not treat browser storage as a durable backup.
+
+## Platform format notes
+
+AI products do not share one universal instruction-file format. The Copilot and Gemini CLI exports are intended to be saved to the indicated project paths. ChatGPT and Gemini Gem exports are Markdown text to paste into the product's instruction field; they are not files that those products automatically import. Always review the destination tool's current limits and instructions.
+
+## Current scope
+
+This is a local-first starter version. It does not have user accounts, cloud sync, collaboration, AI-generated rules, or telemetry. It does not verify that a chosen instruction is followed by a particular model.
