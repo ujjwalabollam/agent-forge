@@ -100,6 +100,12 @@
   background: #202a1c;
 }
 
+.button:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .button-quiet {
   border-color: #e4e2d9;
   background: transparent;
@@ -721,6 +727,35 @@
 
 .copy-button:hover {
   border-color: #bdc99d;
+}
+
+.copy-button:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+}
+
+.length-indicator {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #eeede8;
+  background: #fafaf7;
+  color: #85887d;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.length-indicator strong {
+  color: #a14336;
+  font-weight: 600;
+  text-align: right;
+}
+
+.length-indicator.length-over {
+  background: #fff7f4;
+  color: #a14336;
 }
 
 .markdown-preview {

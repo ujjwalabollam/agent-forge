@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import './App.css'
 import type { Rule } from './Rule'
 import { formats } from './formats'
+import { countCharacters, renderInstructions } from './formatters'
 import { templates } from './templates'
 
 type Project = {
@@ -69,34 +70,9 @@ function loadProject(): Project {
   return initialProject
 }
 
-function makeMarkdown(project: Project, formatId: string): string {
-  const format = formats.find((item) => item.id === formatId) ?? formats[0]
-  const rules = project.rules.map((rule) => {
-    const sections = [
-      `## ${rule.title}`,
-      rule.instruction.trim() && `Do: ${rule.instruction.trim()}`,
-      rule.avoid.trim() && `Avoid: ${rule.avoid.trim()}`,
-      rule.goodExample.trim() && `Good example: ${rule.goodExample.trim()}`,
-      rule.antiExample.trim() && `Avoid an example like: ${rule.antiExample.trim()}`,
-    ].filter(Boolean)
-    return sections.join('\n\n')
-  })
-
-  return [
-    `# ${project.title.trim() || 'Agent instructions'}`,
-    '',
-    format.preamble,
-    '',
-    '## How to work',
-    'Follow these instructions when helping me. If an instruction conflicts with a higher-priority system or safety rule, follow the higher-priority rule.',
-    '',
-    ...rules.flatMap((rule) => [rule, '']),
-  ].join('\n').trim() + '\n'
-}
-
 function getDownloadFilename(project: Project, formatId: string): string {
   const format = formats.find((item) => item.id === formatId) ?? formats[0]
-  if (formatId === 'copilot' || formatId === 'gemini-cli') return format.filename
+  if (format.renderer !== 'portable') return format.filename
 
   const projectSlug = project.title
     .normalize('NFKD')
@@ -126,8 +102,10 @@ function App() {
   const importRef = useRef<HTMLInputElement>(null)
   const cancelTemplateRef = useRef<HTMLButtonElement>(null)
   const cancelStartBlankRef = useRef<HTMLButtonElement>(null)
-  const markdown = useMemo(() => makeMarkdown(project, formatId), [project, formatId])
   const selectedFormat = formats.find((item) => item.id === formatId) ?? formats[0]
+  const markdown = useMemo(() => renderInstructions(project, selectedFormat), [project, selectedFormat])
+  const outputCharacters = countCharacters(markdown)
+  const overCharacterLimit = selectedFormat.maxCharacters !== undefined && outputCharacters > selectedFormat.maxCharacters
 
   useEffect(() => {
     if (!pendingTemplateId) return
@@ -244,6 +222,11 @@ function App() {
   }
 
   async function copyMarkdown() {
+    if (overCharacterLimit) {
+      setNotice(`Shorten the instructions to fit the ${selectedFormat.maxCharacters}-character limit before copying`)
+      return
+    }
+
     try {
       await navigator.clipboard.writeText(markdown)
       setCopied(true)
@@ -266,7 +249,9 @@ function App() {
   }
 
   function exportMarkdown() {
-    downloadFile(getDownloadFilename(project, formatId), markdown, 'text/markdown;charset=utf-8')
+    if (overCharacterLimit) return
+    const type = selectedFormat.renderer === 'chatgpt-custom' ? 'text/plain;charset=utf-8' : 'text/markdown;charset=utf-8'
+    downloadFile(getDownloadFilename(project, formatId), markdown, type)
   }
 
   function exportProject() {
@@ -319,7 +304,7 @@ function App() {
         <div className="topbar-right">
           <span className="save-status"><span className="status-dot" />{notice || 'Autosaves on this device'}</span>
           <button className="button button-quiet" type="button" onClick={exportProject}>Export project</button>
-          <button className="button button-primary top-export" type="button" onClick={exportMarkdown}>Download instructions</button>
+          <button className="button button-primary top-export" type="button" disabled={overCharacterLimit} onClick={exportMarkdown}>Download instructions</button>
         </div>
       </header>
 
@@ -478,19 +463,27 @@ function App() {
                 </select>
               </label>
               <p className="format-help">{selectedFormat.help}</p>
-              <div className="filename"><span className="file-icon">MD</span><code>{getDownloadFilename(project, formatId)}</code></div>
-              {(formatId === 'copilot' || formatId === 'gemini-cli') && <p className="format-path">Save to <code>{selectedFormat.path}</code></p>}
+              <div className="filename"><span className="file-icon">{selectedFormat.renderer === 'chatgpt-custom' ? 'TXT' : 'MD'}</span><code>{getDownloadFilename(project, formatId)}</code></div>
+              {['copilot', 'claude-code', 'cursor', 'gemini-cli'].includes(formatId) && <p className="format-path">Save to <code>{selectedFormat.path}</code></p>}
             </section>
 
             <section className="preview-panel panel">
               <div className="preview-toolbar">
                 <div><span className="live-dot" />LIVE PREVIEW</div>
-                <button className="copy-button" type="button" onClick={copyMarkdown}>{copied ? 'Copied ✓' : 'Copy text'}</button>
+                <button className="copy-button" type="button" disabled={overCharacterLimit} onClick={copyMarkdown}>{copied ? 'Copied ✓' : 'Copy text'}</button>
+              </div>
+              <div className={`length-indicator ${overCharacterLimit ? 'length-over' : ''}`} aria-live="polite">
+                <span>
+                  {selectedFormat.maxCharacters === undefined
+                    ? `${outputCharacters.toLocaleString()} characters · no published hard cap`
+                    : `${outputCharacters.toLocaleString()} / ${selectedFormat.maxCharacters.toLocaleString()} characters · ${selectedFormat.limitLabel}`}
+                </span>
+                {overCharacterLimit && <strong>Shorten by {Math.max(0, outputCharacters - (selectedFormat.maxCharacters ?? outputCharacters)).toLocaleString()} characters to copy or download.</strong>}
               </div>
               <pre className="markdown-preview">{markdown || 'Your instruction preview will appear here.'}</pre>
               <div className="preview-footer">
-                <span>{project.rules.length} {project.rules.length === 1 ? 'rule' : 'rules'} · Markdown</span>
-                <button className="button button-primary button-wide" type="button" onClick={exportMarkdown}>Download file <span aria-hidden="true">↓</span></button>
+                <span>{project.rules.length} {project.rules.length === 1 ? 'rule' : 'rules'} · {selectedFormat.renderer === 'chatgpt-custom' ? 'Plain text' : 'Markdown'}</span>
+                <button className="button button-primary button-wide" type="button" disabled={overCharacterLimit} onClick={exportMarkdown}>{overCharacterLimit ? 'Shorten to download' : 'Download file'} <span aria-hidden="true">↓</span></button>
               </div>
             </section>
 
@@ -521,7 +514,7 @@ function App() {
             <p>
               An AI instruction generator helps you write the guidance you want an AI assistant to follow.
               AgentForge gives you editable starter examples, lets you add your own rules, and creates a
-              Markdown file you can copy or use with a supported coding assistant.
+              destination-specific output you can copy or use with a supported AI assistant.
             </p>
           </div>
           <div className="seo-faq">

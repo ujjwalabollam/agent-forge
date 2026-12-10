@@ -1,6 +1,6 @@
 # AgentForge
 
-AgentForge helps you write and export reusable instructions for AI assistants. Choose a starter pack, tailor its rules, preview the result, and download a Markdown file for your chosen tool.
+AgentForge helps you write and export reusable instructions for AI assistants. Choose a starter pack, tailor its rules, preview the result, and copy or download output formatted for your chosen tool.
 
 ## What it does
 
@@ -8,11 +8,13 @@ AgentForge helps you write and export reusable instructions for AI assistants. C
 - Add, edit, delete, and reorder instruction rules.
 - Autosaves the current project in the browser's local storage.
 - Imports and exports a portable JSON project backup.
-- Copies or downloads a live Markdown preview for:
+- Copies or downloads a destination-specific preview for:
   - Portable Markdown
   - GitHub Copilot in VS Code (`.github/copilot-instructions.md`)
-  - ChatGPT Project or custom GPT instructions (paste-ready text)
-  - Gemini Gem instructions (paste-ready text)
+  - Claude Code (`CLAUDE.md`)
+  - Cursor project rules (`.cursor/rules/agentforge.mdc`)
+  - ChatGPT Project instructions and plan-aware Custom Instructions (paste-ready text)
+  - Gemini Gem instructions (persona/task structure)
   - Gemini CLI (`GEMINI.md`)
 - Responsive layout with no account or server required.
 
@@ -43,7 +45,7 @@ This version runs entirely in the browser. The current project is saved to local
 
 ## Platform format notes
 
-AI products do not share one universal instruction-file format. The Copilot and Gemini CLI exports are intended to be saved to the indicated project paths. ChatGPT and Gemini Gem exports are Markdown text to paste into the product's instruction field; they are not files that those products automatically import. Always review the destination tool's current limits and instructions.
+AI products do not share one universal instruction-file format. AgentForge renders a destination-specific preview for each export. Copilot, Claude Code, Cursor, and Gemini CLI produce files for their indicated project paths. ChatGPT Project and Gemini Gem outputs are text to paste into the product's instruction field. ChatGPT Custom Instructions have plan-dependent character limits: the export offers 1,500-character and 5,000-character variants. Project files without a published hard cap show their generated character count without inventing a maximum. Check the destination UI and current product documentation before use.
 
 ## Current scope
 
