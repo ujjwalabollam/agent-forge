@@ -11,8 +11,12 @@ AgentForge helps you write and export reusable instructions for AI assistants. C
 - Copies or downloads a destination-specific preview for:
   - Portable Markdown
   - GitHub Copilot in VS Code (`.github/copilot-instructions.md`)
+  - GitHub Copilot path-specific instructions (`.github/instructions/agentforge.instructions.md`)
+  - VS Code Local-harness prompt file (`.github/prompts/agentforge.prompt.md`; legacy, not for the Copilot harness)
+  - AGENTS.md for Codex and other tools (`AGENTS.md`)
   - Claude Code (`CLAUDE.md`)
   - Cursor project rules (`.cursor/rules/agentforge.mdc`)
+  - Windsurf workspace rules (`.windsurf/rules/agentforge.md`)
   - ChatGPT Project instructions and plan-aware Custom Instructions (paste-ready text)
   - Gemini Gem instructions (persona/task structure)
   - Gemini CLI (`GEMINI.md`)
@@ -45,7 +49,7 @@ This version runs entirely in the browser. The current project is saved to local
 
 ## Platform format notes
 
-AI products do not share one universal instruction-file format. AgentForge renders a destination-specific preview for each export. Copilot, Claude Code, Cursor, and Gemini CLI produce files for their indicated project paths. ChatGPT Project and Gemini Gem outputs are text to paste into the product's instruction field. ChatGPT Custom Instructions have plan-dependent character limits: the export offers 1,500-character and 5,000-character variants. Project files without a published hard cap show their generated character count without inventing a maximum. Check the destination UI and current product documentation before use.
+AI products do not share one universal instruction-file format. AgentForge renders a destination-specific preview for each export. Copilot, AGENTS.md, Claude Code, Cursor, Windsurf and Gemini CLI produce files for their indicated project paths. The VS Code prompt-file export works only with the legacy Local harness, not the Copilot harness; VS Code plans to remove Local prompt-file support in February 2027. ChatGPT Project and Gemini Gem outputs are text to paste into the product's instruction field. ChatGPT Custom Instructions have plan-dependent character limits: the export offers 1,500-character and 5,000-character variants. Project files without a published hard cap show their generated character count without inventing a maximum. Check the destination UI and current product documentation before use.
 
 ## Current scope
 

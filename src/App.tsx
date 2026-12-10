@@ -86,6 +86,7 @@ function getDownloadFilename(project: Project, formatId: string): string {
 function App() {
   const [project, setProject] = useState<Project>(loadProject)
   const [formatId, setFormatId] = useState(formats[0].id)
+  const [copilotApplyTo, setCopilotApplyTo] = useState('**/*.ts')
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
   const [formData, setFormData] = useState<Omit<Rule, 'id'>>({
     title: '',
@@ -103,9 +104,14 @@ function App() {
   const cancelTemplateRef = useRef<HTMLButtonElement>(null)
   const cancelStartBlankRef = useRef<HTMLButtonElement>(null)
   const selectedFormat = formats.find((item) => item.id === formatId) ?? formats[0]
-  const markdown = useMemo(() => renderInstructions(project, selectedFormat), [project, selectedFormat])
+  const markdown = useMemo(
+    () => renderInstructions(project, selectedFormat, { applyTo: copilotApplyTo }),
+    [project, selectedFormat, copilotApplyTo],
+  )
   const outputCharacters = countCharacters(markdown)
   const overCharacterLimit = selectedFormat.maxCharacters !== undefined && outputCharacters > selectedFormat.maxCharacters
+  const missingCopilotPattern = formatId === 'copilot-scoped' && !copilotApplyTo.trim()
+  const exportDisabled = overCharacterLimit || missingCopilotPattern
 
   useEffect(() => {
     if (!pendingTemplateId && !confirmStartBlank) return
@@ -117,6 +123,22 @@ function App() {
       if (event.key === 'Escape') {
         setPendingTemplateId(null)
         setConfirmStartBlank(false)
+      }
+      if(event.key === 'Tab' ) {
+        const buttons = document.querySelectorAll<HTMLButtonElement>('.confirm-dialog button')
+        const first = buttons[0]
+        const last = buttons[buttons.length - 1]
+        if(!first || !last) return
+        if(event.shiftKey && document.activeElement === first) {
+          event.preventDefault()
+          last.focus()
+        } else if(!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first.focus()
+        } else if(!document.activeElement?.closest('.confirm-dialog')) {
+          event.preventDefault()
+          first.focus()
+        }
       }
     }
 
@@ -222,6 +244,11 @@ function App() {
   }
 
   async function copyMarkdown() {
+    if (missingCopilotPattern) {
+      setNotice('Enter a file pattern before copying these scoped instructions')
+      return
+    }
+
     if (overCharacterLimit) {
       setNotice(`Shorten the instructions to fit the ${selectedFormat.maxCharacters}-character limit before copying`)
       return
@@ -249,7 +276,7 @@ function App() {
   }
 
   function exportMarkdown() {
-    if (overCharacterLimit) return
+    if (exportDisabled) return
     const type = selectedFormat.renderer === 'chatgpt-custom' ? 'text/plain;charset=utf-8' : 'text/markdown;charset=utf-8'
     downloadFile(getDownloadFilename(project, formatId), markdown, type)
   }
@@ -304,7 +331,7 @@ function App() {
         <div className="topbar-right">
           <span className="save-status"><span className="status-dot" />{notice || 'Autosaves on this device'}</span>
           <button className="button button-quiet" type="button" onClick={exportProject}>Export project</button>
-          <button className="button button-primary top-export" type="button" disabled={overCharacterLimit} onClick={exportMarkdown}>Download instructions</button>
+          <button className="button button-primary top-export" type="button" disabled={exportDisabled} onClick={exportMarkdown}>Download instructions</button>
         </div>
       </header>
 
@@ -463,14 +490,30 @@ function App() {
                 </select>
               </label>
               <p className="format-help">{selectedFormat.help}</p>
+              {formatId === 'copilot-scoped' && (
+                <label className="field scoped-pattern">
+                  <span>Apply to file pattern</span>
+                  <input
+                    type="text"
+                    value={copilotApplyTo}
+                    onChange={(event) => setCopilotApplyTo(event.target.value)}
+                    aria-describedby="copilot-pattern-help"
+                    placeholder="**/*.ts"
+                  />
+                  <small id="copilot-pattern-help">
+                    Glob is relative to the workspace root. Example: <code>src/**/*.py</code>.
+                    {missingCopilotPattern && ' Enter a pattern to enable copy and download.'}
+                  </small>
+                </label>
+              )}
               <div className="filename"><span className="file-icon">{selectedFormat.renderer === 'chatgpt-custom' ? 'TXT' : 'MD'}</span><code>{getDownloadFilename(project, formatId)}</code></div>
-              {['copilot', 'claude-code', 'cursor', 'gemini-cli'].includes(formatId) && <p className="format-path">Save to <code>{selectedFormat.path}</code></p>}
+              {['copilot', 'copilot-scoped', 'copilot-prompt', 'agents-md', 'claude-code', 'cursor', 'windsurf', 'gemini-cli'].includes(formatId) && <p className="format-path">Save to <code>{selectedFormat.path}</code></p>}
             </section>
 
             <section className="preview-panel panel">
               <div className="preview-toolbar">
                 <div><span className="live-dot" />LIVE PREVIEW</div>
-                <button className="copy-button" type="button" disabled={overCharacterLimit} onClick={copyMarkdown}>{copied ? 'Copied ✓' : 'Copy text'}</button>
+                <button className="copy-button" type="button" disabled={exportDisabled} onClick={copyMarkdown}>{copied ? 'Copied ✓' : 'Copy text'}</button>
               </div>
               <div className={`length-indicator ${overCharacterLimit ? 'length-over' : ''}`} aria-live="polite">
                 <span>
@@ -483,7 +526,7 @@ function App() {
               <pre className="markdown-preview">{markdown || 'Your instruction preview will appear here.'}</pre>
               <div className="preview-footer">
                 <span>{project.rules.length} {project.rules.length === 1 ? 'rule' : 'rules'} · {selectedFormat.renderer === 'chatgpt-custom' ? 'Plain text' : 'Markdown'}</span>
-                <button className="button button-primary button-wide" type="button" disabled={overCharacterLimit} onClick={exportMarkdown}>{overCharacterLimit ? 'Shorten to download' : 'Download file'} <span aria-hidden="true">↓</span></button>
+                <button className="button button-primary button-wide" type="button" disabled={exportDisabled} onClick={exportMarkdown}>{overCharacterLimit ? 'Shorten to download' : missingCopilotPattern ? 'Enter a file pattern' : 'Download file'} <span aria-hidden="true">↓</span></button>
               </div>
             </section>
 
@@ -525,7 +568,7 @@ function App() {
             </details>
             <details>
               <summary>Which AI tools can I use the exported instructions with?</summary>
-              <p>AgentForge provides a repository instruction file for GitHub Copilot in VS Code and a project-level <code>GEMINI.md</code> for Gemini CLI. For ChatGPT Projects and Gemini Gems, copy the generated text into the product’s instruction field. Portable Markdown can be adapted for other tools.</p>
+              <p>AgentForge provides repository-wide and file-pattern-scoped GitHub Copilot instructions, an <code>AGENTS.md</code> for compatible coding agents, <code>CLAUDE.md</code> for Claude Code, project rules for Cursor and Windsurf, and <code>GEMINI.md</code> for Gemini CLI. The VS Code prompt-file export is for the legacy Local harness only, not the Copilot harness. For ChatGPT Projects and Gemini Gems, copy the generated text into the product’s instruction field. Portable Markdown can be adapted for other tools.</p>
             </details>
             <details>
               <summary>Are my instructions uploaded or saved to an account?</summary>

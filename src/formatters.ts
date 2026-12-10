@@ -10,12 +10,16 @@ function projectTitle(project: InstructionProject): string {
   return project.title.trim() || 'Untitled instructions'
 }
 
+function indentLines(text: string, spaces: number): string {
+  return text.trim().replace(/\n/g, `\n${' '.repeat(spaces)}`)
+}
+
 function ruleDetails(rule: Rule): string[] {
   return [
-    rule.instruction.trim() && `- ${rule.instruction.trim()}`,
-    rule.avoid.trim() && `- Avoid: ${rule.avoid.trim()}`,
-    rule.goodExample.trim() && `- Good example: ${rule.goodExample.trim()}`,
-    rule.antiExample.trim() && `- Example to avoid: ${rule.antiExample.trim()}`,
+    rule.instruction.trim() && `- ${indentLines(rule.instruction, 2)}`,
+    rule.avoid.trim() && `- Avoid: ${indentLines(rule.avoid, 2)}`,
+    rule.goodExample.trim() && `- Good example: ${indentLines(rule.goodExample, 2)}`,
+    rule.antiExample.trim() && `- Example to avoid: ${indentLines(rule.antiExample, 2)}`,
   ].filter((line): line is string => Boolean(line))
 }
 
@@ -28,10 +32,10 @@ function renderRuleSections(rules: Rule[]): string {
 
 function renderRuleBullets(rules: Rule[]): string {
   return rules.map((rule) => [
-    `- **${rule.title}:** ${rule.instruction.trim()}`,
-    rule.avoid.trim() && `  - **Avoid:** ${rule.avoid.trim()}`,
-    rule.goodExample.trim() && `  - **Good example:** ${rule.goodExample.trim()}`,
-    rule.antiExample.trim() && `  - **Avoid example:** ${rule.antiExample.trim()}`,
+    `- **${rule.title}:** ${indentLines(rule.instruction, 2)}`,
+    rule.avoid.trim() && `  - **Avoid:** ${indentLines(rule.avoid, 4)}`,
+    rule.goodExample.trim() && `  - **Good example:** ${indentLines(rule.goodExample, 4)}`,
+    rule.antiExample.trim() && `  - **Avoid example:** ${indentLines(rule.antiExample, 4)}`,
   ].filter(Boolean).join('\n')).join('\n')
 }
 
@@ -73,6 +77,60 @@ function renderCursor(project: InstructionProject): string {
     '---',
     'description: AgentForge project-wide guidance',
     'alwaysApply: true',
+    '---',
+    '',
+    `# ${projectTitle(project)}`,
+    '',
+    'Apply this always-on rule when working in this project.',
+    '',
+    renderRuleBullets(project.rules),
+  ].join('\n').trim() + '\n'
+}
+
+function renderCopilotScoped(project: InstructionProject, options?: InstructionRenderOptions): string {
+  const applyTo = options?.applyTo?.trim() || '**/*.ts'
+  return [
+    '---',
+    `applyTo: ${JSON.stringify(applyTo)}`,
+    '---',
+    '',
+    `# ${projectTitle(project)}`,
+    '',
+    'Apply these instructions to files that match the applyTo pattern above.',
+    '',
+    renderRuleBullets(project.rules),
+  ].join('\n').trim() + '\n'
+}
+
+function renderCopilotPrompt(project: InstructionProject): string {
+  return [
+    '---',
+    `description: ${JSON.stringify(projectTitle(project))}`,
+    '---',
+    '',
+    `# ${projectTitle(project)}`,
+    '',
+    'Follow these instructions for this task.',
+    '',
+    renderRuleSections(project.rules),
+  ].join('\n').trim() + '\n'
+}
+
+function renderAgentsMd(project: InstructionProject): string {
+  return [
+    `# ${projectTitle(project)}`,
+    '',
+    'Project instructions for AI coding agents working in this repository.',
+    '',
+    '## Instructions',
+    renderRuleSections(project.rules),
+  ].join('\n').trim() + '\n'
+}
+
+function renderWindsurf(project: InstructionProject): string {
+  return [
+    '---',
+    'trigger: always_on',
     '---',
     '',
     `# ${projectTitle(project)}`,
@@ -142,19 +200,27 @@ function renderGeminiCli(project: InstructionProject): string {
   ].join('\n').trim() + '\n'
 }
 
-const renderers: Record<InstructionRenderer, (project: InstructionProject) => string> = {
+type InstructionRenderOptions = {
+  applyTo?: string
+}
+
+const renderers: Record<InstructionRenderer, (project: InstructionProject, options?: InstructionRenderOptions) => string> = {
   portable: renderPortable,
   copilot: renderCopilot,
+  'copilot-scoped': renderCopilotScoped,
+  'copilot-prompt': renderCopilotPrompt,
+  'agents-md': renderAgentsMd,
   'claude-code': renderClaudeCode,
   cursor: renderCursor,
+  windsurf: renderWindsurf,
   'chatgpt-project': renderChatGptProject,
   'chatgpt-custom': renderChatGptCustom,
   'gemini-gem': renderGeminiGem,
   'gemini-cli': renderGeminiCli,
 }
 
-export function renderInstructions(project: InstructionProject, format: OutputFormat): string {
-  return renderers[format.renderer](project)
+export function renderInstructions(project: InstructionProject, format: OutputFormat, options?: InstructionRenderOptions): string {
+  return renderers[format.renderer](project, options)
 }
 
 export function countCharacters(text: string): number {

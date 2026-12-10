@@ -1,8 +1,12 @@
 export type InstructionRenderer =
   | 'portable'
   | 'copilot'
+  | 'copilot-scoped'
+  | 'copilot-prompt'
+  | 'agents-md'
   | 'claude-code'
   | 'cursor'
+  | 'windsurf'
   | 'chatgpt-project'
   | 'chatgpt-custom'
   | 'gemini-gem'
@@ -37,6 +41,30 @@ export const formats: OutputFormat[] = [
     renderer: 'copilot',
   },
   {
+    id: 'copilot-scoped',
+    name: 'VS Code · Copilot path-specific instructions',
+    filename: 'agentforge.instructions.md',
+    path: '.github/instructions/agentforge.instructions.md',
+    help: 'Copilot instructions that apply only to matching files. Set the file pattern below; the default targets TypeScript files.',
+    renderer: 'copilot-scoped',
+  },
+  {
+    id: 'copilot-prompt',
+    name: 'VS Code · Local prompt file (legacy)',
+    filename: 'agentforge.prompt.md',
+    path: '.github/prompts/agentforge.prompt.md',
+    help: 'A VS Code Local-harness prompt file, not a Copilot-harness prompt. Local prompt files are deprecated for removal in February 2027; use an agent skill for reusable Copilot workflows.',
+    renderer: 'copilot-prompt',
+  },
+  {
+    id: 'agents-md',
+    name: 'AGENTS.md - Codex and other tools',
+    filename: 'AGENTS.md',
+    path: 'AGENTS.md',
+    help: 'Project instructions for Codex and other tools that read AGENTS.md. Save this file at the root of your project.',
+    renderer: 'agents-md',
+  },
+  {
     id: 'claude-code',
     name: 'Claude Code',
     filename: 'CLAUDE.md',
@@ -51,6 +79,14 @@ export const formats: OutputFormat[] = [
     path: '.cursor/rules/agentforge.mdc',
     help: 'An always-on Cursor project rule with MDC frontmatter. Save it at the indicated path.',
     renderer: 'cursor',
+  },
+  {
+    id: 'windsurf',
+    name: 'Windsurf · workspace rule',
+    filename: 'agentforge.md',
+    path: '.windsurf/rules/agentforge.md',
+    help: 'An always-on Windsurf workspace rule for your project. Save this file at the indicated path.',
+    renderer: 'windsurf',
   },
   {
     id: 'chatgpt-project',
