@@ -108,7 +108,7 @@ function App() {
   const overCharacterLimit = selectedFormat.maxCharacters !== undefined && outputCharacters > selectedFormat.maxCharacters
 
   useEffect(() => {
-    if (!pendingTemplateId) return
+    if (!pendingTemplateId && !confirmStartBlank) return
 
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const cancelButton = pendingTemplateId ? cancelTemplateRef.current : cancelStartBlankRef.current
